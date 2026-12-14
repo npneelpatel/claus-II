@@ -39,24 +39,24 @@
 .everest.playing footer,.everest.playing article,.everest.playing main>p{display:none}
 .everest.playing{padding-top:4px}
 .everest.playing h1{font-size:19px;margin:4px}
-.everest.playing section{max-width:calc((100svh - 255px)*1.4);margin:auto}
+.everest.playing section{max-width:100%;margin:auto}
 }
 @media(orientation:landscape) and (max-height:540px){
 .everest.playing main{display:grid;grid-template-columns:1fr 36%;align-items:center}
 .everest.playing h1{display:none}
 .everest.playing header{grid-column:1/-1}
-.everest.playing section{width:min(97%,calc((100svh - 78px)*1.4))}
+.everest.playing section{width:min(97%,calc((100svh - 78px)*1.4));max-width:100%}
 }
 </style><main><h1>Claus II: Escape from Everest</h1>
 <header><span>Distance <b id="distance">0 m</b></span><span>Best <b id="best">0 m</b></span><button id="sound">Mute</button></header>
-<section><canvas id="slope" width="800" height="570" aria-label="Santa and the Yeti on Everest"></canvas>
+<section><canvas id="slope" width="800" height="740" aria-label="Santa and the Yeti on Everest"></canvas>
 <div id="cover"><h2 id="headline">Ready to hit the slopes?</h2><p id="result">Dodge trees and rocks and escape the Yeti.</p><div id="finalBoard" hidden><h3>Local top 10</h3><div id="finalRows"></div></div><button id="start">Start skiing</button></div></section>
 <footer><label>Initials <input id="name" aria-label="Player initials" maxlength="3" autocomplete="off"></label><small id="status">Scores saved on this browser</small></footer>
 <nav id="pad" aria-label="Steering"><button type="button" aria-label="Move up" data-key="arrowup"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><path transform="rotate(0 18 18)" d="M18 30V6M6 18L18 6L30 18" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></button><button type="button" aria-label="Move left" data-key="arrowleft"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><path transform="rotate(-90 18 18)" d="M18 30V6M6 18L18 6L30 18" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></button><button type="button" aria-label="Move down" data-key="arrowdown"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><path transform="rotate(-180 18 18)" d="M18 30V6M6 18L18 6L30 18" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></button><button type="button" aria-label="Move right" data-key="arrowright"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><path transform="rotate(-270 18 18)" d="M18 30V6M6 18L18 6L30 18" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></button></nav>
 <p>Hold or slide across the arrows to steer. Two fingers steer diagonally.</p>
 <article id="records"><aside><h3>Local top 10</h3><div id="scores"></div></aside><aside><h3>Achievements</h3><div id="badges"></div></aside></article></main></div><script>
 function mountEverest(root){
-const W=800,H=570;
+const W=800; let H=740;
 const el=id=>root.querySelector('#'+id);
 const ref={current:el('slope')},g={current:null},keys={current:{}};
 const held=new Set();
@@ -118,6 +118,7 @@ function setUi(fn){
  el('finalBoard').hidden=!finished;
  el('cover').className=finished?'finished':'';
  el('slope').hidden=finished;
+ if(!finished && ui.mode==='play')fitSlope();
  el('records').hidden=finished;
  if(finished){
   const rank=data.scores.indexOf(latestRun)+1;
@@ -141,12 +142,12 @@ function setUi(fn){
     keys.current = {};
     g.current = {
       x: 400,
-      y: 360,
+      y: Math.round(H*.63),
       scroll: 0,
       santaDistance: 0,
       speed: 4.1,
       obstacles: [],
-      yeti: { x: 400, y: -500 },
+      yeti: { x: 400, y: Math.round(H*.63)-860 },
       ticks: 0,
       mode: "play",
       spawn: 0,
@@ -191,9 +192,30 @@ function setUi(fn){
     };
   })();
 
+  let fitSlope;
   const stop=(() => {
     const canvas = ref.current;
     const ctx = canvas.getContext("2d");
+    function sizeSlope(){
+      const width=canvas.clientWidth;
+      if(!width)return;
+      const vh=window.visualViewport?.height || window.innerHeight;
+      const portrait=window.innerWidth<=window.innerHeight;
+      const next=portrait ? Math.max(570,Math.min(1200,Math.floor((vh-258)*W/width)))
+        : (vh<=540 ? 570 : 740);
+      if(next===H)return;
+      const a=g.current;
+      if(a && a.mode!=='over'){
+        const shift=Math.max(90,Math.min(next-65,a.y*next/H))-a.y;
+        a.y+=shift;
+        a.yeti.y+=shift;
+        for(const p of [...a.obstacles,...a.spray])p.y+=shift;
+      }
+      canvas.height=H=next;
+    }
+    fitSlope=sizeSlope;
+    sizeSlope();
+    window.addEventListener('resize',sizeSlope);
     let frame, lastTime;
     const tick = time => {
       if (lastTime === undefined) lastTime = time;
@@ -205,9 +227,9 @@ function setUi(fn){
       frame = requestAnimationFrame(tick);
     };
 
-    const snow = Array.from({ length: 85 }, (_, i) => ({
+    const snow = Array.from({ length: 180 }, (_, i) => ({
       x: (i * 137) % W,
-      y: (i * 83) % H,
+      y: (i * 83) % 1200,
       r: (i % 3) + 1,
     }));
 
@@ -665,7 +687,7 @@ function setUi(fn){
       const f=a.finish;
       const smooth=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
       const pan=smooth(f/38), lift=smooth(f/42), bite=smooth((f-43)/15);
-      const x=a.yeti.x+(400-a.yeti.x)*pan,y=a.yeti.y+(300-a.yeti.y)*pan;
+      const x=a.yeti.x+(400-a.yeti.x)*pan,y=a.yeti.y+(H*.52-a.yeti.y)*pan;
       ctx.save();ctx.translate(x,y);ctx.scale(1+pan*.85,1+pan*.85);
       yeti(0,0);
       if(f<59){
@@ -709,14 +731,15 @@ function setUi(fn){
       // Snow drifts
       ctx.fillStyle = "rgba(175,205,228,.20)";
       for (let i = 0; i < 13; i++) {
-        const y = ((i * 117 + (a?.scroll || 0) * 0.4) % 760) - 90;
+        const y = ((i * 117 + (a?.scroll || 0) * 0.4) % (H+190)) - 90;
         ctx.beginPath();
         ctx.ellipse((i * 241) % W, y, 65, 11, -0.3, 0, Math.PI * 2);
         ctx.fill();
       }
 
       // Falling snow
-      snow.forEach((s) => {
+      snow.forEach((s,i) => {
+        if(i>=H*.15)return;
         const y = (s.y + (a?.scroll || 0) * 0.18) % H;
         ellipse(s.x, y, s.r, s.r, "rgba(255,255,255,.9)");
       });
@@ -860,10 +883,10 @@ function setUi(fn){
         // Preview before game starts
         tree(100, 190);
         tree(700, 270);
-        rock(210, 380);
-        rock(630, 430);
-        yeti(400, 145);
-        santa(400, 360);
+        rock(210, H*.68);
+        rock(630, H*.76);
+        yeti(400, H*.25);
+        santa(400, H*.60);
       }
 
 
@@ -872,7 +895,7 @@ function setUi(fn){
     draw();
     frame = requestAnimationFrame(tick);
 
-    return () => cancelAnimationFrame(frame);
+    return () => {window.removeEventListener('resize',sizeSlope);cancelAnimationFrame(frame)};
   })();
 
 
